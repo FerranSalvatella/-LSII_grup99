@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16
+    container_name: postgres_db
+    restart: always
+    environment:
+      POSTGRES_USER: ${ENV_PROTUBE_DB_USER:-protube}
+      POSTGRES_PASSWORD: ${ENV_PROTUBE_DB_PASS:-protube}
+      POSTGRES_DB: ${ENV_PROTUBE_DB:-protube}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # To build the production backend image, including the bundled frontend:
+  # docker build -f backend/Dockerfile -t protube-backend .
+  backend:
+    image: protube-backend
+    depends_on:
+      - db
+    environment:
+      ENV_PROTUBE_STORE_DIR: /store
+      ENV_PROTUBE_DB_HOST: db
+      ENV_PROTUBE_DB: ${ENV_PROTUBE_DB:-protube}
+      ENV_PROTUBE_DB_USER: ${ENV_PROTUBE_DB_USER:-protube}
+      ENV_PROTUBE_DB_PASS: ${ENV_PROTUBE_DB_PASS:-protube}
+      ENV_PROTUBE_GOOGLE_CLIENT_ID: ${ENV_PROTUBE_GOOGLE_CLIENT_ID:-}
+      ENV_PROTUBE_GOOGLE_CLIENT_SECRET: ${ENV_PROTUBE_GOOGLE_CLIENT_SECRET:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - type: bind
+        source: ${ENV_PROTUBE_STORE_DIR:-./store}
+        target: /store
+        read_only: true
+
+  # One-shot tool, not started by `docker compose up` (profile "tools").
+  # Run with: docker compose run --rm videograbber
+  videograbber:
+    build: ./tooling/videoGrabber
+    image: protube-videograbber
+    profiles: ["tools"]
+    command:
+      - --store=/store
+      - --id=${ENV_PROTUBE_GROUP_ID:-10}
+      - --recreate
+      - --videos=/videos/video_list.txt
+    volumes:
+      - type: bind
+        source: ${ENV_PROTUBE_STORE_DIR:-./store}
+        target: /store
+      - type: bind
+        source: ./resources
+        target: /videos
+        read_only: true
+
+volumes:
+  postgres_data:
